@@ -1,0 +1,67 @@
+# Single source of truth for every setting. Code reads this file; nothing is hard-coded.
+# Paths are relative to the repository root.
+
+seed: 42
+
+paths:
+  raw_aemo: data/raw/aemo
+  raw_weather: data/raw/weather
+  interim: data/interim          # cleaned 30-min prices + weather (one parquet each)
+  processed: data/processed      # final feature table: features.parquet
+  forecasts: outputs/forecasts   # one CSV per model run (team output schema)
+  figures: outputs/figures
+
+data:
+  regions: [NSW1, QLD1, VIC1, SA1, TAS1]
+  start_month: "2021-10"
+  end_month: "2026-09"
+
+  aemo:
+    # Only used by data/aemo.py (the HTTP exercise). www.aemo.com.au blocks scripted requests,
+    # so the real raw files come from NEMWEB via src/nemprice/data/newweb.py.
+    url_template: "https://aemo.com.au/aemo/data/nem/priceanddemand/PRICE_AND_DEMAND_{yyyymm}_{region}.csv"
+    # Some servers reject requests that have no browser-like User-Agent header (HTTP 403).
+    user_agent: "Mozilla/5.0 (university project; contact: your-email@example.com)"
+    timeout_seconds: 30
+    sleep_between_requests: 1.0   # be polite to the server
+
+  weather:
+    archive_url: "https://archive-api.open-meteo.com/v1/archive"
+    # Australia/Brisbane is UTC+10 with no daylight saving = NEM market time (AEST).
+    timezone: "Australia/Brisbane"
+    cities:
+      NSW1: {name: Sydney,    lat: -33.87, lon: 151.21}
+      QLD1: {name: Brisbane,  lat: -27.47, lon: 153.03}
+      VIC1: {name: Melbourne, lat: -37.81, lon: 144.96}
+      SA1:  {name: Adelaide,  lat: -34.93, lon: 138.60}
+      TAS1: {name: Hobart,    lat: -42.88, lon: 147.33}
+
+  regime:
+    # June 2022 market suspension / administered pricing (checked against AEMO material):
+    #   administered pricing from 12 Jun (QLD) and 13 Jun (NSW, VIC, SA);
+    #   market suspension 15 Jun 14:05 -> 24 Jun. Window = whole days 12-24 Jun, all regions.
+    suspension_start: "2022-06-12"
+    suspension_end: "2022-06-24"
+    handling: dummy        # "dummy" (keep rows, add a 0/1 feature) or "exclude" (drop rows). Log the choice in docs/decisions.md
+
+split:                     # chronological, inclusive dates, by the TARGET day
+  train: ["2021-10-01", "2024-09-30"]
+  val:   ["2024-10-01", "2025-09-30"]
+  test:  ["2025-10-01", "2026-09-30"]   # do not touch until results are frozen
+
+targets:
+  spike_threshold: 300.0   # AUD/MWh, Task B
+  asinh_scale: 1.0         # y = asinh(price / scale)
+
+features:
+  price_lag_days: [1, 2, 3, 7]
+  demand_lag_days: [1, 7]
+  # Realised temperature of the target interval is used as a stand-in for a day-ahead weather
+  # forecast. This is a modelling assumption: state it in the report.
+  use_temperature: true
+
+model:
+  quantiles: [0.05, 0.25, 0.5, 0.75, 0.95]
+  refit_every_days: 7      # 1 = refit every day (brief's ideal; slow for LEAR). Start with 7.
+  train_window_days: null  # null = expanding window; e.g. 730 = rolling 2-year window
+  lear_cv_splits: 5
