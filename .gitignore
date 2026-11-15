@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+
+# Data and outputs: never commit data, keep the folders
+data/**/*
+!data/**/
+!data/**/.gitkeep
+outputs/**/*
+!outputs/**/
+!outputs/**/.gitkeep
+
+# Notebooks / editors / OS
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
