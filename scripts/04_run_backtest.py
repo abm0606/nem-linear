@@ -11,10 +11,45 @@ Output: outputs/forecasts/{model}_{split}_{timestamp}.csv
 """
 
 import argparse
+from datetime import datetime
+
+import pandas as pd
 
 from nemprice.config import get_path, load_config
+from nemprice.evaluation.backtest import rolling_origin
+from nemprice.evaluation.metrics import mae, score_table
+from nemprice.evaluation.output import to_output_frame, write_output
+from nemprice.features.build import arx_feature_columns, lear_feature_columns
+from nemprice.features.transforms import inverse_asinh
+from nemprice.models.arx import ARX
+from nemprice.models.lear import LEAR
+from nemprice.models.naive import SeasonalNaive
+from nemprice.models.logistic import SpikeLogit
+from nemprice.models.quantile import QuantileARX
+from nemprice.schema import QUANTILE_COLUMNS
 
 MODELS = ["naive", "arx", "lear", "qarx", "logit"]
+
+
+def make_factory(name: str, cfg: dict):
+    """Return (model_factory, predict_method, output_names) for one model name."""
+    if name == "naive":
+        return (lambda: SeasonalNaive()), "predict", ("pred",)
+    if name == "arx":
+        cols = arx_feature_columns(cfg)
+        return (lambda: ARX(cols)), "predict", ("pred",)
+    if name == "lear":
+        cols = lear_feature_columns(cfg)
+        cv = cfg["model"]["lear_cv_splits"]
+        return (lambda: LEAR(cols, cv_splits=cv)), "predict", ("pred",)
+    if name == "qarx":
+        cols = arx_feature_columns(cfg)
+        qs = cfg["model"]["quantiles"]          # [0.05, 0.25, 0.5, 0.75, 0.95] -> q05..q95
+        return (lambda: QuantileARX(cols, qs)), "predict_quantiles", tuple(QUANTILE_COLUMNS)
+    if name == "logit":
+        cols = arx_feature_columns(cfg)
+        return (lambda: SpikeLogit(cols, C=1.0, class_weight=None)), "predict_proba", ("p_spike",)
+    raise NotImplementedError(f"model {name!r} not wired up yet")
 
 
 def main() -> None:
@@ -24,6 +59,8 @@ def main() -> None:
     p.add_argument("--split", choices=["val", "test"], default="val")
     p.add_argument("--allow-test", action="store_true")
     p.add_argument("--regions", nargs="+", default=cfg["data"]["regions"])
+    p.add_argument("--refit-every", type=int, default=cfg["model"]["refit_every_days"],
+                   help="override refit_every_days from config (e.g. 28 for a quick qarx run)")
     args = p.parse_args()
 
     if args.split == "test" and not args.allow_test:
@@ -32,19 +69,50 @@ def main() -> None:
     feats_path = get_path(cfg, "processed") / "features.parquet"
     out_dir = get_path(cfg, "forecasts")
 
-    # TODO 1: load features; forecast window = cfg["split"][args.split]
-    # TODO 2: build a model_factory for args.model, e.g.
-    #           cols = arx_feature_columns(cfg)
-    #           factory = lambda: ARX(cols)
-    #         (for logit use predict_method="predict_proba"; for qarx "predict_quantiles"
-    #          with output_names=("z05", "z25", "z50", "z75", "z95"))
-    # TODO 3: for each region: rolling_origin(region_df, factory, start, end,
-    #                                          refit_every=cfg["model"]["refit_every_days"], ...)
-    # TODO 4: back-transform predictions with inverse_asinh -> y_hat / q05..q95 (AUD/MWh)
-    # TODO 5: out = to_output_frame(results, args.model); write_output(out, out_dir, run_name)
-    # TODO 6: print(score_table(out)) and the rMAE vs the naive run
-    _ = (feats_path, out_dir)
-    raise NotImplementedError
+    # 1) load features; the forecast window is the chosen split
+    feats = pd.read_parquet(feats_path)
+    start, end = cfg["split"][args.split]
+    scale = cfg["targets"]["asinh_scale"]
+
+    # 2) model factory
+    factory, method, names = make_factory(args.model, cfg)
+
+    # 3) backtest each region separately (one set of models per region)
+    results = []
+    for region in args.regions:
+        region_df = feats[feats["region"] == region].sort_values("settlement_time")
+        res = rolling_origin(
+            region_df, factory, start, end,
+            refit_every=args.refit_every,
+            train_window_days=cfg["model"]["train_window_days"],
+            predict_method=method, output_names=names,
+        )
+        print(f"{region}: {len(res)} forecast rows", flush=True)
+        results.append(res)
+    results = pd.concat(results, ignore_index=True)
+
+    # 4) back to AUD/MWh: models predict y = asinh(price / scale)
+    if args.model == "qarx":
+        for q in QUANTILE_COLUMNS:           # exact: asinh is monotone, so quantiles map to quantiles
+            results[q] = inverse_asinh(results[q], scale)
+        results["y_hat"] = results["q50"]    # median as the point forecast
+    elif args.model != "logit":          # logit outputs a probability, not a price
+        results["y_hat"] = inverse_asinh(results["pred"], scale)
+
+    # 5) save in the team's output schema
+    out = to_output_frame(results, args.model)
+    run_name = f"{args.model}_{args.split}_{datetime.now():%Y%m%d-%H%M}"
+    path = write_output(out, out_dir, run_name)
+    print("saved:", path)
+
+    # 6) scores, plus rMAE against the seasonal naive on the same rows
+    print(score_table(out).round(3).to_string(index=False))
+    if args.model not in ("naive", "logit"):
+        naive = inverse_asinh(results["y_lag7d"], scale)
+        print("\nrMAE vs naive (MAE_model / MAE_naive):")
+        for region, g in results.assign(naive=naive).groupby("region"):
+            r = mae(g["rrp"], g["y_hat"]) / mae(g["rrp"], g["naive"])
+            print(f"  {region}: {r:.3f}")
 
 
 if __name__ == "__main__":
