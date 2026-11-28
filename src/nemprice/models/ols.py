@@ -21,7 +21,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-
 class OLS:
     def __init__(self, fit_intercept: bool = True):
         self.fit_intercept = fit_intercept
@@ -41,12 +40,44 @@ class OLS:
             4. residuals, s^2 = RSS / (n - p_total), se = sqrt(diag(s^2 * pinv(Xd'Xd)))
             5. store intercept_ (beta[0]) and coef_ (beta[1:]) separately
         """
+        X = np.asarray(X, dtype = float)
+        if self.fit_intercept:
+            Xd = np.column_stack((np.ones(X.shape[0]), X))
+        else:
+            Xd = X
+
+        
+        beta = np.linalg.lstsq(Xd, y, rcond = None)[0]
+        residuals = y - Xd @ beta
+        RSS = np.sum(residuals ** 2)
+
+        self.n_, p_total = Xd.shape
+        self.sigma2_ = RSS / (self.n_ - p_total)
+        self.se_ = np.sqrt(np.diag(self.sigma2_ * np.linalg.pinv(Xd.T @ Xd)))
+
+        if self.fit_intercept:
+            self.intercept_ = beta[0]
+            self.coef_ = beta[1:]
+        else:
+            self.intercept_ = 0.0
+            self.coef_ = beta[:]
+
+        return self
         raise NotImplementedError
 
     def predict(self, X) -> np.ndarray:
         """X @ coef_ + intercept_."""
+        X = np.asarray(X, dtype = float)
+        return X @ self.coef_ + self.intercept_
         raise NotImplementedError
 
     def summary(self, feature_names: list[str] | None = None) -> pd.DataFrame:
-        """Table with columns: coef, se, t   (t = coef / se). Index: "const" then feature names."""
-        raise NotImplementedError
+        if feature_names is None:
+            feature_names = [f"x{i}" for i in range(1, len(self.coef_) + 1)]
+        if self.fit_intercept:
+            params = np.r_[self.intercept_, self.coef_]      # lines up with se_
+            index = ["const", *feature_names]
+        else:
+            params = self.coef_
+            index = list(feature_names)
+        return pd.DataFrame({"coef": params, "se": self.se_, "t": params / self.se_}, index=index)

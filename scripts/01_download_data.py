@@ -6,8 +6,9 @@ AEMO prices: www.aemo.com.au blocks scripted requests (Cloudflare), so prices an
              python src/nemprice/data/newweb.py                                 (all months)
 Weather:     python scripts/01_download_data.py --only weather
              python scripts/01_download_data.py --only weather --regions SA1   (try small first!)
+             --source forecast|archive overrides data.weather.source in config
 
-Output: data/raw/weather/temperature.parquet
+Output: data/raw/weather/temperature_<source>.parquet
 """
 
 import argparse
@@ -25,6 +26,8 @@ def main() -> None:
     p.add_argument("--regions", nargs="+", default=cfg["data"]["regions"])
     p.add_argument("--start", default=cfg["data"]["start_month"])
     p.add_argument("--end", default=cfg["data"]["end_month"])
+    p.add_argument("--source", choices=["forecast", "archive"],
+                   default=cfg["data"]["weather"].get("source", "archive"))
     args = p.parse_args()
 
     if args.only in (None, "aemo"):
@@ -41,9 +44,37 @@ def main() -> None:
         end_date = (pd.Period(args.end, freq="M") + 1).start_time.strftime("%Y-%m-%d")
         print(f"weather {start_date} -> {end_date} for {list(cities)}")
 
-        df = fetch_all_regions(cities, w["archive_url"], start_date, end_date, w["timezone"])
+        if args.source == "forecast":       # 24 h-ahead forecast: available day-ahead
+            url, variable, model = w["forecast_url"], w["forecast_variable"], w["forecast_model"]
+        else:                               # observed (reanalysis)
+            url, variable, model = w["archive_url"], "temperature_2m", None
+        print(f"source={args.source}: {variable} from {url}" + (f" (model {model})" if model else ""))
 
-        out = get_path(cfg, "raw_weather") / "temperature.parquet"
+        df = fetch_all_regions(cities, url, start_date, end_date, w["timezone"],
+                               variable=variable, model=model)
+
+        # Long gaps in the forecast archive: fill with observed temperature rather than a straight
+        # line. They are documented and lie in the training period (Dec 2023 - Jan 2024).
+        raw = get_path(cfg, "raw_weather")
+        n_gap = int(df["long_gap"].sum())
+        if n_gap:
+            archive_path = raw / "temperature_archive.parquet"
+            if archive_path.exists():
+                obs = pd.read_parquet(archive_path)[["region", "time", "temperature"]]
+                df = df.merge(obs.rename(columns={"temperature": "observed"}),
+                              on=["region", "time"], how="left", validate="one_to_one")
+                use_obs = df["long_gap"] & df["observed"].notna()
+                df.loc[use_obs, "temperature"] = df.loc[use_obs, "observed"]
+                gap_times = df.loc[df["long_gap"], "time"]
+                print(f"filled {int(use_obs.sum()):,} half-hourly values in long gaps with observed "
+                      f"temperature ({gap_times.min()} -> {gap_times.max()})")
+                df = df.drop(columns="observed")
+            else:
+                print(f"WARNING: {n_gap:,} values interpolated across long gaps "
+                      f"(no {archive_path.name} to fill them from)")
+        df = df.drop(columns="long_gap")
+
+        out = raw / f"temperature_{args.source}.parquet"
         df.to_parquet(out, index=False)
         print(f"saved {len(df):,} rows -> {out}")
 

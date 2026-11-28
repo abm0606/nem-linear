@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import numpy as np
 import pandas as pd
 
 
@@ -54,4 +55,54 @@ def rolling_origin(
         - collect each day's frame in a list; pd.concat at the end
         - the test in tests/test_backtest.py uses a "spy" model to prove you never train on F or later
     """
-    raise NotImplementedError
+    if refit_every < 1:
+        raise ValueError("refit_every must be positive")
+    if train_window_days is not None and train_window_days < 1:
+        raise ValueError("train_window_days must be positive or None")
+    if not output_names:
+        raise ValueError("output_names must contain at least one column name")
+
+    def training_rows(df, F, train_window_days=None):
+        """Rows the model may see when forecasting day F: dates up to F - 1 day."""
+        last = F - pd.Timedelta(days=1)
+        mask = df["date"] <= last
+        if train_window_days is not None:
+            mask &= df["date"] > last - pd.Timedelta(days=train_window_days)
+        return df[mask]
+
+    def attach_predictions(rows, pred, output_names):
+        rows = rows.copy()
+        pred = np.asarray(pred)
+        if pred.ndim == 1:
+            if len(output_names) != 1 or len(pred) != len(rows):
+                raise ValueError("Prediction shape must match forecast rows and output_names")
+            rows[output_names[0]] = pred
+        elif pred.ndim == 2 and pred.shape == (len(rows), len(output_names)):
+            for j, name in enumerate(output_names):
+                rows[name] = pred[:, j]
+        else:
+            raise ValueError("Prediction shape must match forecast rows and output_names")
+
+        return rows
+
+    days = pd.date_range(start, end, freq="D")
+    results = []
+    model = None
+    for i, F in enumerate(days):
+        if i % refit_every == 0:
+            model = model_factory().fit(training_rows(df, F, train_window_days))
+        rows = df[df["date"] == F]
+        if rows.empty:
+            continue
+
+        # calls the model’s prediction method, choosing the method by its name
+        pred = getattr(model, predict_method)(rows)
+        results.append(attach_predictions(rows, pred, output_names))
+
+    if not results:
+        empty = df.iloc[:0].copy()
+        for name in output_names:
+            empty[name] = pd.Series(index=empty.index, dtype=float)
+        return empty
+
+    return pd.concat(results)

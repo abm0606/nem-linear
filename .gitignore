@@ -24,3 +24,6 @@ outputs/**/*
 .idea/
 .DS_Store
 _backup_*.tgz
+
+# Run logs
+*.log

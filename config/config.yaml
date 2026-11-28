@@ -26,7 +26,16 @@ data:
     sleep_between_requests: 1.0   # be polite to the server
 
   weather:
+    # source: "forecast" = temperature forecast made 24 h ahead (NCEP GFS via the Open-Meteo
+    #                      Previous Runs API): available at day-ahead forecast time.
+    #         "archive"  = observed temperature (reanalysis): NOT known day-ahead.
+    # 01_download_data.py writes data/raw/weather/temperature_<source>.parquet;
+    # 03_build_features.py reads the file for the source chosen here.
+    source: forecast
     archive_url: "https://archive-api.open-meteo.com/v1/archive"
+    forecast_url: "https://previous-runs-api.open-meteo.com/v1/forecast"
+    forecast_model: gfs_seamless
+    forecast_variable: temperature_2m_previous_day1
     # Australia/Brisbane is UTC+10 with no daylight saving = NEM market time (AEST).
     timezone: "Australia/Brisbane"
     cities:
@@ -56,9 +65,15 @@ targets:
 features:
   price_lag_days: [1, 2, 3, 7]
   demand_lag_days: [1, 7]
-  # Realised temperature of the target interval is used as a stand-in for a day-ahead weather
-  # forecast. This is a modelling assumption: state it in the report.
+  # Temperature of the target interval comes from data.weather.source. With source: forecast it is
+  # the 24-hour-ahead GFS forecast, so it is available at forecast time (no look-ahead).
   use_temperature: true
+  # Public holidays (package `holidays`: pip install holidays). Holidays differ by state, so each
+  # NEM region maps to its state code. Known in advance, so they respect the information set.
+  holidays:
+    enabled: true
+    country: AU
+    subdivisions: {NSW1: NSW, QLD1: QLD, VIC1: VIC, SA1: SA, TAS1: TAS}
 
 model:
   quantiles: [0.05, 0.25, 0.5, 0.75, 0.95]

@@ -18,6 +18,8 @@ dependencies = [
     "scikit-learn>=1.4",
     "statsmodels>=0.14",
     "matplotlib>=3.8",
+    "holidays>=0.40",     # public holidays (features/build.py)
+    "nemosis>=3.0",       # NEMWEB download (data/newweb.py)
 ]
 
 [project.optional-dependencies]

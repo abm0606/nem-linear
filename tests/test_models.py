@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 import statsmodels.api as sm
 from sklearn.metrics import average_precision_score
 
@@ -91,6 +92,38 @@ def test_quantiles_are_sorted_and_cover():
     inside = (df["y"] >= Q[:, 0]) & (df["y"] <= Q[:, 4])
     assert 0.85 < inside.mean() < 0.95, "q05-q95 should cover about 90%"
     np.testing.assert_allclose(m.predict(df), Q[:, 2])
+
+
+@pytest.mark.parametrize("per_interval", [True, False])
+def test_quantile_predictions_preserve_rows_and_missing_features(per_interval):
+    df = interval_panel(days=20)
+    df = df[df["interval"].isin([1, 2])]
+    df.iloc[0, df.columns.get_loc("x1")] = np.nan
+    model = QuantileARX(["x1", "x2"], [0.95, 0.5, 0.05], per_interval=per_interval).fit(df)
+    shuffled = df.sample(frac=1.0, random_state=1)
+    predictions = model.predict_quantiles(shuffled)
+
+    assert predictions.shape == (len(shuffled), 3)
+    assert model.quantiles == [0.05, 0.5, 0.95]
+    missing = shuffled["x1"].isna().to_numpy()
+    assert np.isnan(predictions[missing]).all()
+    assert np.isfinite(predictions[~missing]).all()
+    assert (np.diff(predictions[~missing], axis=1) >= 0).all()
+    expected = pd.DataFrame(model.predict_quantiles(df), index=df.index).loc[shuffled.index]
+    np.testing.assert_allclose(predictions, expected.to_numpy(), equal_nan=True)
+    np.testing.assert_allclose(model.predict(shuffled), predictions[:, 1], equal_nan=True)
+    assert model.predict_quantiles(df.iloc[:0]).shape == (0, 3)
+
+
+def test_quantile_refit_discards_old_intervals_and_median_is_required():
+    df = interval_panel(days=15)
+    df = df[df["interval"].isin([1, 2])]
+    model = QuantileARX(["x1", "x2"], [0.25]).fit(df)
+    model.fit(df[df["interval"] == 1])
+    assert set(model.models_) == {(1, 0.25)}
+    assert np.isnan(model.predict_quantiles(df[df["interval"] == 2])).all()
+    with pytest.raises(ValueError, match="0.5"):
+        model.predict(df)
 
 
 # ---------- logistic ----------

@@ -1,7 +1,9 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from nemprice.evaluation import metrics as M
+from nemprice.schema import OUTPUT_COLUMNS, QUANTILE_COLUMNS
 
 
 def test_mae_rmse_by_hand():
@@ -57,9 +59,63 @@ def test_relative():
     assert M.relative(8.0, 10.0) == pytest.approx(0.8)
 
 
-@pytest.mark.skip(reason="EXERCISE: write this test yourself, then remove the skip")
-def test_score_table():
-    # Build a tiny output-schema DataFrame with two regions where you can compute MAE by hand,
-    # call M.score_table(out), and assert the numbers. Also check that it doesn't crash when
-    # q05..q95 and p_spike are all blank (NaN).
-    raise NotImplementedError
+@pytest.mark.parametrize("optional", [False, True])
+def test_score_table(optional, monkeypatch):
+    monkeypatch.setattr(M, "load_config", lambda: {"targets": {"spike_threshold": 300.0}})
+    out = pd.DataFrame({
+        "region": ["NSW1"] * 3 + ["SA1"] * 3,
+        "model": ["arx"] * 6,
+        "y_true": [0.0, 400.0, np.nan, 100.0, 300.0, 400.0],
+        "y_hat": [10.0, 380.0, 100.0, 90.0, np.nan, 370.0],
+    }).reindex(columns=OUTPUT_COLUMNS)
+    if optional:
+        out.loc[:2, QUANTILE_COLUMNS] = [
+            [-10, -5, 0, 5, 10],
+            [350, 375, 400, 425, 450],
+            [0, 0, 0, 0, 0],
+        ]
+        out.loc[:2, "p_spike"] = [0.1, 0.8, 0.99]
+
+    scores = M.score_table(out).set_index("region")
+    assert scores.index.tolist() == ["NSW1", "SA1"]
+    assert scores["n"].tolist() == [3, 3]
+    assert scores.loc["NSW1", "mae"] == pytest.approx(15)
+    assert scores.loc["NSW1", "rmse"] == pytest.approx(np.sqrt(250))
+    assert scores.loc["SA1", "mae"] == pytest.approx(20)
+    assert scores.loc["SA1", "rmse"] == pytest.approx(np.sqrt(500))
+
+    optional_cols = ["mean_pinball_loss", "coverage_90", "brier_score", "pr_auc"]
+    assert scores.loc["SA1", optional_cols].isna().all()
+    if optional:
+        assert scores.loc["NSW1", "mean_pinball_loss"] == pytest.approx(2.1)
+        assert scores.loc["NSW1", "coverage_90"] == 1.0
+        assert scores.loc["NSW1", "brier_score"] == pytest.approx(0.025)
+        assert scores.loc["NSW1", "pr_auc"] == 1.0
+    else:
+        assert scores[optional_cols].isna().all().all()
+
+    assert len(M.score_table(out, by=["region", "model"])) == 2
+    overall = M.score_table(out, by=[])
+    assert overall.loc[0, "n"] == 6
+    assert overall.loc[0, "mae"] == pytest.approx(17.5)
+    assert M.score_table(out.iloc[:0]).empty
+
+
+def test_score_table_partial_forecasts_and_spike_threshold(monkeypatch):
+    monkeypatch.setattr(M, "load_config", lambda: {"targets": {"spike_threshold": 100.0}})
+    out = pd.DataFrame({
+        "region": ["NSW1"] * 3,
+        "y_true": [100.0, 150.0, 200.0],
+        "y_hat": [np.nan] * 3,
+        "q05": [90.0, np.nan, 190.0],
+        "q95": [110.0, 160.0, 195.0],
+        "p_spike": [0.1, 0.9, np.nan],
+    }).reindex(columns=OUTPUT_COLUMNS)
+
+    scores = M.score_table(out).iloc[0]
+    assert scores["n"] == 3
+    assert np.isnan(scores["mae"]) and np.isnan(scores["rmse"])
+    assert scores["mean_pinball_loss"] == pytest.approx((0.5 + 23 / 12) / 2)
+    assert scores["coverage_90"] == pytest.approx(0.5)
+    assert scores["brier_score"] == pytest.approx(0.01)
+    assert scores["pr_auc"] == 1.0
