@@ -29,7 +29,6 @@ def add_targets(df: pd.DataFrame, spike_threshold: float, asinh_scale: float = 1
     df["spike"] = np.where(df["rrp"] > spike_threshold, 1, 0)
     return df
 
-    raise NotImplementedError
 
 def holiday_table(subdivisions: dict[str, str], years, country: str = "AU") -> pd.DataFrame:
     rows = []
@@ -69,7 +68,6 @@ def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
         df["is_holiday"] = df["is_holiday"].fillna(0).astype(int)
     return df
 
-    raise NotImplementedError
 
 
 def add_daily_lags(df: pd.DataFrame, col: str, lag_days: list[int]) -> pd.DataFrame:
@@ -142,7 +140,6 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
     result = df.merge(w30, how="left", left_on=["region", "settlement_time"], right_on=["region", "time"], validate="many_to_one").drop(columns="time")
     print("Rows without temperatures: ", result["temperature"].isna().sum())
     return result
-    raise NotImplementedError
 
 
 def build_feature_table(prices: pd.DataFrame, weather: pd.DataFrame | None, cfg: dict) -> pd.DataFrame:

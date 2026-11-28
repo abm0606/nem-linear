@@ -92,10 +92,8 @@ class SpikeLogit:
         self.model_ = model.fit(data[self.feature_cols], data[self.target])
         return self
 
-        raise NotImplementedError
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
         """P(spike) per row, shape (n_rows,). Hint: model.predict_proba(X)[:, 1]"""
         X = df[self.feature_cols]
         return self.model_.predict_proba(X)[:, 1]
-        raise NotImplementedError

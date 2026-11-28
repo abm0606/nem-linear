@@ -63,13 +63,11 @@ class OLS:
             self.coef_ = beta[:]
 
         return self
-        raise NotImplementedError
 
     def predict(self, X) -> np.ndarray:
         """X @ coef_ + intercept_."""
         X = np.asarray(X, dtype = float)
         return X @ self.coef_ + self.intercept_
-        raise NotImplementedError
 
     def summary(self, feature_names: list[str] | None = None) -> pd.DataFrame:
         if feature_names is None:
