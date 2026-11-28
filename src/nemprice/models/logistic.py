@@ -19,12 +19,16 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
 
+from scipy.special import expit
 
 def sigmoid(z):
     """1 / (1 + exp(-z)). Watch out for overflow with large negative z; np.exp(-z) can overflow.
     Hint: scipy.special.expit is the numerically safe version, or write it with np.where."""
-    raise NotImplementedError
+    return expit(z)
 
 
 def fit_logistic_newton(X: np.ndarray, y: np.ndarray, max_iter: int = 50, tol: float = 1e-8) -> np.ndarray:
@@ -39,7 +43,26 @@ def fit_logistic_newton(X: np.ndarray, y: np.ndarray, max_iter: int = 50, tol: f
         - if it diverges: (perfect) separation; the MLE doesn't exist. Add a tiny ridge term
           (X'WX + lambda I) or stop and inspect the data.
     """
-    raise NotImplementedError
+    
+    X = np.asarray(X, dtype=float)
+    y = np.asarray(y, dtype=float)
+
+    beta = np.zeros(X.shape[1])
+
+    for _ in range(max_iter):
+        p = sigmoid(X @ beta)
+        weights = p * (1 - p)
+
+        gradient = X.T @ (y - p)
+        H = X.T @ (weights[:, None] * X)  # X'WX, negative Hessian
+
+        step = np.linalg.solve(H, gradient)
+        beta = beta + step
+
+        if np.max(np.abs(step)) < tol:
+            return beta
+
+    raise RuntimeError("Newton-Raphson did not converge")
 
 
 class SpikeLogit:
@@ -57,8 +80,22 @@ class SpikeLogit:
         One model for all intervals is a reasonable start (add interval dummies or sin/cos of
         time-of-day as features). Spikes are too rare for 48 separate models in small regions.
         """
+        model = Pipeline([
+            ("scaler", StandardScaler()),
+            ("logistic", LogisticRegression(
+                C = self.C,
+                class_weight= self.class_weight,
+                max_iter = 1000,
+            )),
+        ])
+        data = df.dropna(subset=self.feature_cols + [self.target])
+        self.model_ = model.fit(data[self.feature_cols], data[self.target])
+        return self
+
         raise NotImplementedError
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
         """P(spike) per row, shape (n_rows,). Hint: model.predict_proba(X)[:, 1]"""
+        X = df[self.feature_cols]
+        return self.model_.predict_proba(X)[:, 1]
         raise NotImplementedError

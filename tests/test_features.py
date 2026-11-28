@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+from nemprice.config import load_config
 from nemprice.features.build import (
     add_calendar_features,
     add_daily_lags,
@@ -18,11 +19,22 @@ def test_add_targets():
 
 
 def test_calendar_features():
-    df = pd.DataFrame({"date": pd.to_datetime(["2022-01-01", "2022-01-03", "2022-07-15"])})
+    # region is needed because add_calendar_features also merges per-state public holidays
+    df = pd.DataFrame({
+        "region": ["NSW1", "NSW1", "NSW1"],
+        "date": pd.to_datetime(["2022-01-01", "2022-01-03", "2022-07-15"]),
+    })
     out = add_calendar_features(df)
+    assert len(out) == len(df)                       # holiday merge must not add or drop rows
     assert out["dow"].tolist() == [5, 0, 4]          # Sat, Mon, Fri
     assert out["is_weekend"].tolist() == [1, 0, 0]
     assert out["month"].tolist() == [1, 1, 7]
+    # Holidays are optional (config: features.holidays.enabled); check them only when switched on.
+    # NSW: 1 Jan 2022 = New Year's Day; 3 Jan = New Year's Day (observed); 15 Jul = normal day
+    if load_config()["features"]["holidays"]["enabled"]:
+        assert out["is_holiday"].tolist() == [1, 1, 0]
+    else:
+        assert "is_holiday" not in out.columns
 
 
 def test_daily_lag_values(half_hourly):

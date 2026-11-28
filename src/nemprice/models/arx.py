@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-
+from .ols import OLS
 
 class ARX:
     def __init__(self, feature_cols: list[str], target: str = "y", per_interval: bool = True):
@@ -31,6 +31,16 @@ class ARX:
             - for h, g in data.groupby("interval"): self.models_[h] = OLS().fit(g[cols], g[target])
             - if per_interval is False, fit a single model on everything under key "all"
         """
+        # every new run is a new model
+        self.models_ = {}
+        data = df.dropna(subset= self.feature_cols + [self.target])
+        if self.per_interval:
+            for h, g in data.groupby("interval"):
+                self.models_[h] = OLS().fit(g[self.feature_cols],g[self.target])
+        else:
+            self.models_["all"] = OLS().fit(data[self.feature_cols], data[self.target])
+
+        return self
         raise NotImplementedError
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
@@ -41,4 +51,14 @@ class ARX:
             - out = np.full(len(df), np.nan)
             - loop over intervals; use a boolean mask (df["interval"] == h).to_numpy() to place results
         """
+        out = np.full(len(df), np.nan)
+        X = df[self.feature_cols]
+        if self.per_interval:
+            for h in self.models_:
+                check = ( df["interval"] == h).to_numpy()
+                out[check] = self.models_[h].predict(X[check])
+        else:
+            out = self.models_["all"].predict(X)
+
+        return out    
         raise NotImplementedError

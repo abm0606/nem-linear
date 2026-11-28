@@ -4,7 +4,7 @@ Run:  python scripts/04_run_backtest.py --model naive --split val      (start he
       python scripts/04_run_backtest.py --model arx   --split val
       python scripts/04_run_backtest.py --model lear  --split val
       python scripts/04_run_backtest.py --model qarx  --split val
-      python scripts/04_run_backtest.py --model logit --split val
+      python scripts/04_run_backtest.py --model logistic --split val
       --split test is refused unless you pass --allow-test (only after the team freezes results)
 
 Output: outputs/forecasts/{model}_{split}_{timestamp}.csv
@@ -27,9 +27,10 @@ from nemprice.models.naive import SeasonalNaive
 from nemprice.models.logistic import SpikeLogit
 from nemprice.models.quantile import QuantileARX
 from nemprice.schema import QUANTILE_COLUMNS
+from nemprice.features.build import (add_prev_day_blocks, arx_feature_columns,
+                                     lear_feature_columns, lear_variant_columns)
 
-MODELS = ["naive", "arx", "lear", "qarx", "logit"]
-
+MODELS = ["naive", "arx", "lear", "lear1d", "lear_odd", "lear_block4", "qarx", "logistic"]
 
 def make_factory(name: str, cfg: dict):
     """Return (model_factory, predict_method, output_names) for one model name."""
@@ -42,11 +43,21 @@ def make_factory(name: str, cfg: dict):
         cols = lear_feature_columns(cfg)
         cv = cfg["model"]["lear_cv_splits"]
         return (lambda: LEAR(cols, cv_splits=cv)), "predict", ("pred",)
+    
+    if name == "lear1d":
+        drop = {"y_lag2d", "y_lag3d", "y_lag7d", "demand_lag7d"}
+        cols = [c for c in lear_feature_columns(cfg) if c not in drop]
+        cv = cfg["model"]["lear_cv_splits"]
+        return (lambda: LEAR(cols, cv_splits=cv)), "predict", ("pred",)
+    if name in ("lear_odd", "lear_block4"):
+        cols = lear_variant_columns(cfg, prev=name.removeprefix("lear_"))   # "odd" / "block4"
+        cv = cfg["model"]["lear_cv_splits"]
+        return (lambda: LEAR(cols, cv_splits=cv)), "predict", ("pred",)
     if name == "qarx":
         cols = arx_feature_columns(cfg)
         qs = cfg["model"]["quantiles"]          # [0.05, 0.25, 0.5, 0.75, 0.95] -> q05..q95
         return (lambda: QuantileARX(cols, qs)), "predict_quantiles", tuple(QUANTILE_COLUMNS)
-    if name == "logit":
+    if name == "logistic":          # predictive spike model: P(rrp > 300) per half-hour
         cols = arx_feature_columns(cfg)
         return (lambda: SpikeLogit(cols, C=1.0, class_weight=None)), "predict_proba", ("p_spike",)
     raise NotImplementedError(f"model {name!r} not wired up yet")
@@ -61,7 +72,11 @@ def main() -> None:
     p.add_argument("--regions", nargs="+", default=cfg["data"]["regions"])
     p.add_argument("--refit-every", type=int, default=cfg["model"]["refit_every_days"],
                    help="override refit_every_days from config (e.g. 28 for a quick qarx run)")
+    p.add_argument("--no-temperature", action="store_true",
+                   help="drop temperature for this run only (config unchanged); output named <model>-noweather_...")
     args = p.parse_args()
+    if args.no_temperature:
+        cfg["features"]["use_temperature"] = False      # in-memory only: other runs are unaffected
 
     if args.split == "test" and not args.allow_test:
         raise SystemExit("Refusing to touch the test split. Pass --allow-test once results are frozen.")
@@ -71,12 +86,14 @@ def main() -> None:
 
     # 1) load features; the forecast window is the chosen split
     feats = pd.read_parquet(feats_path)
+    if args.model == "lear_block4":
+        feats = add_prev_day_blocks(feats, width=4)
     start, end = cfg["split"][args.split]
     scale = cfg["targets"]["asinh_scale"]
 
     # 2) model factory
     factory, method, names = make_factory(args.model, cfg)
-
+    
     # 3) backtest each region separately (one set of models per region)
     results = []
     for region in args.regions:
@@ -96,18 +113,19 @@ def main() -> None:
         for q in QUANTILE_COLUMNS:           # exact: asinh is monotone, so quantiles map to quantiles
             results[q] = inverse_asinh(results[q], scale)
         results["y_hat"] = results["q50"]    # median as the point forecast
-    elif args.model != "logit":          # logit outputs a probability, not a price
+    elif args.model != "logistic":       # logistic outputs a probability, not a price
         results["y_hat"] = inverse_asinh(results["pred"], scale)
 
     # 5) save in the team's output schema
     out = to_output_frame(results, args.model)
-    run_name = f"{args.model}_{args.split}_{datetime.now():%Y%m%d-%H%M}"
+    tag = "-noweather" if args.no_temperature else ""
+    run_name = f"{args.model}{tag}_{args.split}_{datetime.now():%Y%m%d-%H%M}"
     path = write_output(out, out_dir, run_name)
     print("saved:", path)
 
     # 6) scores, plus rMAE against the seasonal naive on the same rows
     print(score_table(out).round(3).to_string(index=False))
-    if args.model not in ("naive", "logit"):
+    if args.model not in ("naive", "logistic"):
         naive = inverse_asinh(results["y_lag7d"], scale)
         print("\nrMAE vs naive (MAE_model / MAE_naive):")
         for region, g in results.assign(naive=naive).groupby("region"):

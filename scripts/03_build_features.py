@@ -1,29 +1,36 @@
-"""Step 3: clean table (+ weather) -> feature table.
-
-Run:    python scripts/03_build_features.py
-Output: data/processed/features.parquet
-
-Team note: in the group project, member D publishes the frozen shared feature table. When it
-exists, point your backtest at that file instead of this one, and keep this pipeline as your own
-practice and cross-check (do your numbers match theirs?).
-"""
+import pandas as pd
 
 from nemprice.config import get_path, load_config
+from nemprice.data.split import assign_split
+from nemprice.features.build import build_feature_table
 
 
 def main() -> None:
     cfg = load_config()
     interim = get_path(cfg, "interim")
     processed = get_path(cfg, "processed")
-    weather_path = get_path(cfg, "raw_weather") / "temperature.parquet"
+    source = cfg["data"]["weather"].get("source", "archive")
+    weather_path = get_path(cfg, "raw_weather") / f"temperature_{source}.parquet"
+    if not weather_path.exists():
+        raise SystemExit(f"{weather_path} not found. Run: "
+                         f"python scripts/01_download_data.py --only weather --source {source}")
+    print("weather:", weather_path.name)
 
-    # TODO 1: prices = pd.read_parquet(interim / "prices_30min.parquet")
-    # TODO 2: weather = pd.read_parquet(weather_path) if it exists, else None
-    # TODO 3: feats = build_feature_table(prices, weather, cfg)
-    # TODO 4: add the split label: feats["split"] = assign_split(feats["date"], cfg["split"])
-    # TODO 5: print shape, share of NaN per column, rows per split; save to processed/features.parquet
-    _ = (interim, processed, weather_path)
-    raise NotImplementedError
+    prices = pd.read_parquet(interim / "prices_30min.parquet")
+    weather = pd.read_parquet(weather_path) if weather_path.exists() else None
+
+    feats = build_feature_table(prices, weather, cfg)
+    feats["split"] = assign_split(feats["date"], cfg["split"])
+
+    print("shape:", feats.shape)
+    print("share of NaN per column (non-zero only):")
+    print(feats.isna().mean()[lambda s: s > 0].sort_values(ascending=False).round(4))
+    print("rows per split:")
+    print(feats["split"].value_counts(dropna=False))
+
+    out = processed / "features.parquet"
+    feats.to_parquet(out, index=False)
+    print("saved:", out)
 
 
 if __name__ == "__main__":
