@@ -45,7 +45,7 @@ nem-linear/
 ├── scripts/                  thin entry points, run in order 01 -> 05
 ├── src/nemprice/
 │   ├── config.py   schema.py           config loader, output schema
-│   ├── data/       aemo.py weather.py  API clients (AEMO website, Open-Meteo)
+│   ├── data/       aemo.py weather.py  AEMO website client (unused), Open-Meteo weather
 │   │               newweb.py           price/demand download: NEMWEB via NEMOSIS
 │   │               clean.py split.py   5-min -> 30-min, timestamps, regimes, split
 │   ├── features/   transforms.py       asinh
@@ -66,10 +66,24 @@ pip install -e ".[dev]"
 pytest                               # offline test suite
 ```
 
+## Data
+
+- **Prices and demand:** www.aemo.com.au blocks scripted requests (Cloudflare), so the AEMO
+  "aggregated price and demand" CSVs can't be downloaded from the website by script. The same
+  5-minute data (`TRADINGPRICE.RRP`, `DISPATCHREGIONSUM.TOTALDEMAND`) is pulled from NEMWEB,
+  AEMO's bulk-data site, via [NEMOSIS](https://github.com/UNSW-CEEM/NEMOSIS), and saved in the
+  original AEMO CSV layout (`src/nemprice/data/newweb.py`). `data/aemo.py` keeps the
+  website-download code, but the pipeline doesn't use it.
+- **Weather:** 24-hour-ahead temperature forecasts (NCEP GFS) from the Open-Meteo API.
+
+Data files are git-ignored. Rerun the download steps to rebuild them.
+
 ## Running the pipeline
 
 ```bash
-python scripts/01_download_data.py   # prices (NEMWEB) and weather
+python src/nemprice/data/newweb.py --start 2022-01 --end 2022-01   # prices: try one month first
+python src/nemprice/data/newweb.py                                  # prices: all months
+python scripts/01_download_data.py --only weather                   # weather
 python scripts/02_clean_data.py
 python scripts/03_build_features.py
 python scripts/04_run_backtest.py --model lear --split val
