@@ -52,7 +52,6 @@ def to_output_frame(df: pd.DataFrame, model_name: str) -> pd.DataFrame:
     return out
     
 
-    raise NotImplementedError
 
 
 def write_output(out: pd.DataFrame, out_dir: Path, run_name: str) -> Path:
@@ -67,4 +66,3 @@ def write_output(out: pd.DataFrame, out_dir: Path, run_name: str) -> Path:
     out.to_csv(path, index = False)
 
     return path
-    raise NotImplementedError

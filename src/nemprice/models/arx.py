@@ -41,7 +41,6 @@ class ARX:
             self.models_["all"] = OLS().fit(data[self.feature_cols], data[self.target])
 
         return self
-        raise NotImplementedError
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         """One prediction per row of df, in df's row order (asinh scale).
@@ -61,4 +60,3 @@ class ARX:
             out = self.models_["all"].predict(X)
 
         return out    
-        raise NotImplementedError

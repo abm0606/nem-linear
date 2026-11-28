@@ -62,7 +62,6 @@ class LEAR:
 
         return self
 
-        raise NotImplementedError
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         """Same contract as ARX.predict."""
@@ -80,7 +79,6 @@ class LEAR:
                 out[valid] = self.models_["all"].predict(X[valid])
 
         return out
-        raise NotImplementedError
 
     def selected_features(self, interval) -> list[str]:
         """Names of features with non-zero coefficient in the model for `interval`."""
@@ -90,4 +88,3 @@ class LEAR:
             if c != 0:
                 selected.append(name)
         return selected
-        raise NotImplementedError
