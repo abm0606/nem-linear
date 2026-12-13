@@ -147,6 +147,9 @@ python scripts/05_export_for_ray.py
 
 # 5. Figures and numerical summaries -> outputs/figures/report/
 python scripts/06_make_figures.py
+
+# Run the analysis notebook and save its outputs
+jupyter nbconvert --to notebook --execute --inplace linear_models.ipynb
 ```
 
 The export and figure scripts select the latest timestamped forecast CSV for each model and
