@@ -50,7 +50,7 @@ nem-linear/
 │   ├── forecasts/            one CSV per model run, shared output schema
 │   ├── for_ray/              prediction and p-value exports for statistical comparisons
 │   └── figures/report/       generated figures and numerical summaries
-├── report/                   LaTeX report sections and tables
+├── report/                   canonical an_binh_minh.tex report and preview wrapper
 ├── scripts/                  download, clean, build features, backtest, export, plot (01–06)
 ├── src/nemprice/
 │   ├── config.py, schema.py  configuration loader and forecast output schema
@@ -113,6 +113,11 @@ Use `--regions NSW1` to run a single region, `--refit-every N` to override the r
 or `--no-temperature` for a temperature ablation (saved with a `{model}-noweather` prefix).
 
 ## Reproduce the report and slide results
+
+The current LaTeX report is [`report/an_binh_minh.tex`](report/an_binh_minh.tex).
+Run `make report` to compile its standalone preview to `report/build/main.pdf`
+(requires `latexmk` and a TeX distribution). See the [report instructions](report/README.md)
+for the seven figures to upload to Overleaf and integration into the group report.
 
 After setup, run the following commands to rebuild the data, backtests, statistical exports and
 figures for the linear-models section. Download observed weather before forecast weather so the

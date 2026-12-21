@@ -1,23 +1,23 @@
 % ======================================================================
-% Section: Linear models (ARX, LEAR, quantile ARX, spike logit)
-% Needs in the preamble: \usepackage{graphicx,booktabs,amsmath,amssymb,float}
+% Report: Linear models (ARX, LEAR, quantile ARX, spike logit)
+% Needs in the preamble: \usepackage{graphicx,booktabs,amsmath,amssymb,float,textcomp}
 % [H] (from the float package) keeps every figure and table exactly where it appears in the text.
+% Canonical source; compile locally with `make report` (see report/README.md).
 % Figures: outputs/figures/report/*.pdf, uploaded to a folder "figures/" in Overleaf.
 % Every number comes from outputs/figures/report/numbers.md (python scripts/06_make_figures.py).
 % ======================================================================
-\section{Linear models -- AN Binh Minh}
-\label{sec:linear}
+\graphicspath{{figures/}{../outputs/figures/report/}}
 
-This section asks how far interpretable linear models can go in forecasting tomorrow's 48 half-hourly
+This report asks how far interpretable linear models can go in forecasting tomorrow's 48 half-hourly
 prices in each of the five NEM regions, and whether they can flag price spikes ($>300$\,AUD/MWh) a day
 ahead. The course methods are multiple linear regression (ARX), the lasso with cross-validation
 (LEAR) and logistic regression. Quantile regression is used beyond the course to add prediction
 intervals. Every model is compared against a seasonal naive forecast on held-out data.
 
 % ----------------------------------------------------------------------
-\subsection{Exploratory findings that shape the models}
+\section{Exploratory findings that shape the models}
 
-\subsubsection{Price transformation}
+\subsection{Price transformation}
 Raw prices are extremely skewed (skewness 21--43 by region on the training years) and can be
 negative, down to the market floor of $-1000$\,AUD/MWh. We therefore model
 $y=\operatorname{asinh}(\text{price})=\log\!\big(\text{price}+\sqrt{\text{price}^2+1}\big)$.
@@ -26,7 +26,7 @@ Near zero it is almost linear, and unlike the logarithm it is defined for zero a
 The transform reduces the skewness to between $-1.1$ and $-3.4$; it is now negative because of
 the tail of negative prices. Forecasts are transformed back with $\sinh$ and always scored in AUD/MWh.
 
-\subsubsection{Daily profile}
+\subsection{Daily profile}
 Figure~\ref{fig:lin-profile} shows that the price level depends strongly on the time of day: every
 mainland region peaks between 18:00 and 19:00, and South Australia's median price is negative around
 noon, when rooftop solar floods the market. One regression for all 48 half-hours would average these
@@ -34,13 +34,13 @@ regimes away, so every model below is fitted separately for each half-hour~$h$.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_eda_profile.pdf}
+  \includegraphics[width=\linewidth]{fig_eda_profile.pdf}
   \caption{Median price by time of day, training years (Oct 2021--Sep 2024).
   The evening peak and the midday solar dip motivate one regression per half-hour.}
   \label{fig:lin-profile}
 \end{figure}
 
-\subsubsection{Lag structure}
+\subsection{Lag structure}
 Figure~\ref{fig:lin-lagcorr} motivates the lags. The correlation between $y$ and its value at the same
 half-hour $k$ days earlier is highest at $k=1$ (0.54--0.70), drops over $k=2,3$, and rises again at
 $k=7$ in the mainland regions because of the weekly cycle (NSW1: 0.47 at $k=7$ against 0.42 at $k=6$).
@@ -48,16 +48,16 @@ We therefore use price lags of 1, 2, 3 and 7 days.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_eda_lagcorr.pdf}
+  \includegraphics[width=\linewidth]{fig_eda_lagcorr.pdf}
   \caption{Correlation of $\operatorname{asinh}$ price with its value $k$ days earlier at the same
   half-hour, pooled over half-hours, training years. Dotted lines mark the lags used in ARX.}
   \label{fig:lin-lagcorr}
 \end{figure}
 
 % ----------------------------------------------------------------------
-\subsection{Models}
+\section{Models}
 
-\subsubsection{ARX (multiple linear regression)}
+\subsection{ARX (multiple linear regression)}
 For region $r$, half-hour $h$ and target day $D+1$,
 \begin{equation}
   \begin{split}
@@ -74,7 +74,7 @@ known when the forecast is made. The dummy $\text{susp}$ marks the June 2022 mar
 (12--24 June). The least-squares solver is our own implementation, checked against
 \texttt{statsmodels}.
 
-\subsubsection{LEAR (lasso)}
+\subsection{LEAR (lasso)}
 LEAR (Lago et al., 2021) adds all 48 of yesterday's half-hourly prices and a public-holiday dummy to the
 ARX regressors, giving 58 candidate predictors per half-hour, and estimates
 \[
@@ -84,7 +84,7 @@ The predictors are standardised inside each training window, and $\lambda$ is ch
 \emph{time-series} cross-validation: each fold trains on earlier days and validates on the block that
 follows, never the reverse.
 
-\subsubsection{Quantile ARX (beyond the course)}
+\subsection{Quantile ARX (beyond the course)}
 Writing the regressors of~\eqref{eq:arx} as
 \[
   \begin{aligned}
@@ -104,12 +104,12 @@ estimate, for each half-hour $h$ and $\tau\in\{0.05,0.25,0.5,0.75,0.95\}$,
 The loss charges $\tau$ per unit of under-prediction and $1-\tau$ per unit of over-prediction, so
 the best line leaves a fraction $\tau$ of observations below it.
 
-\subsubsection{Spike logit (logistic regression)}
+\subsection{Spike logit (logistic regression)}
 The probability of a spike tomorrow, $P(\text{price}_{D+1,h}>300)=\sigma(x_{D+1,h}^\top\beta)$, uses the
 same regressors $x_{D+1,h}$ with a small ridge penalty ($C=1$), fitted as one model per region across
 all half-hours (details in Section~\ref{sec:lin-spikes}).
 
-\subsubsection{Validation design}
+\subsection{Validation design}
 The forecast for day $D+1$ uses only data up to the end of day $D$ (rolling origin).
 Table~\ref{tab:lin-impl} lists how each model is estimated and refitted.
 
@@ -135,15 +135,15 @@ Table~\ref{tab:lin-impl} lists how each model is estimated and refitted.
 \end{table}
 
 % ----------------------------------------------------------------------
-\subsection{Checking the regression assumptions}
+\section{Checking the regression assumptions}
 
-\subsubsection{Residual diagnostics}
+\subsection{Residual diagnostics}
 Figure~\ref{fig:lin-diag} and Table~\ref{tab:lin-arx} examine one ARX regression in detail: NSW1,
 17:30--18:00, the evening peak, fitted on the training years ($n=1089$, $R^2=0.24$).
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_arx_diag.pdf}
+  \includegraphics[width=\linewidth]{fig_arx_diag.pdf}
   \caption{Residual diagnostics, ARX for NSW1, 17:30--18:00, training years.
   (a) Residuals against fitted values; (b) normal QQ plot; (c) autocorrelation of residuals across days.}
   \label{fig:lin-diag}
@@ -159,7 +159,7 @@ Figure~\ref{fig:lin-diag} and Table~\ref{tab:lin-arx} examine one ARX regression
   \item \textbf{Collinearity is not a problem}: every variance inflation factor is below 1.9.
 \end{itemize}
 
-\subsubsection{Robust (HAC) standard errors}
+\subsection{Robust (HAC) standard errors}
 These failures do not bias the OLS coefficients, and the forecasts are judged out of sample, but
 they invalidate the classical standard errors. For one half-hour regression with days $t=1,\dots,n$,
 regressor vectors $x_t$ (stacked in $X$) and residuals $e_t$, the classical estimate
@@ -206,9 +206,9 @@ significance.
 \end{table}
 
 % ----------------------------------------------------------------------
-\subsection{Interpreting the fitted models}
+\section{Interpreting the fitted models}
 
-\subsubsection{ARX coefficients across the day}
+\subsection{ARX coefficients across the day}
 On the $\operatorname{asinh}$ scale, a price coefficient acts like an elasticity for positive prices,
 and a temperature coefficient $\delta$ is roughly a $100\delta$\% change in price per \textdegree C.
 Figure~\ref{fig:lin-coef} repeats the fit for all 48 half-hours. In NSW1 the coefficient on yesterday's
@@ -221,13 +221,13 @@ term cannot capture this U-shaped relationship well.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_arx_coef.pdf}
+  \includegraphics[width=0.9\linewidth]{fig_arx_coef.pdf}
   \caption{ARX coefficients across the day with 95\% HAC confidence bands, training years.
   Left: yesterday's price at the same half-hour. Right: temperature forecast.}
   \label{fig:lin-coef}
 \end{figure}
 
-\subsubsection{What the lasso selects}
+\subsection{What the lasso selects}
 On the NSW1 training years the lasso keeps a median of 21 of the 58 candidates per half-hour
 (median $\lambda=0.029$). Table~\ref{tab:lin-lear} lists the largest predictors. Most of the weight on
 yesterday's prices falls on \emph{other} half-hours, which ARX cannot use; this explains why LEAR
@@ -254,10 +254,10 @@ improves on it (Section~\ref{sec:lin-results}).
 \end{table}
 
 % ----------------------------------------------------------------------
-\subsection{Forecast accuracy}
+\section{Forecast accuracy}
 \label{sec:lin-results}
 
-\subsubsection{Point forecasts}
+\subsection{Point forecasts}
 Table~\ref{tab:lin-mae} and Figure~\ref{fig:lin-rmae} report held-out mean absolute errors.
 
 \begin{table}[H]
@@ -285,7 +285,7 @@ Table~\ref{tab:lin-mae} and Figure~\ref{fig:lin-rmae} report held-out mean absol
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig_rmae.pdf}
+  \includegraphics[width=0.9\linewidth]{fig_rmae.pdf}
   \caption{MAE relative to the seasonal naive forecast (dashed line $=1$); lower is better.}
   \label{fig:lin-rmae}
 \end{figure}
@@ -299,7 +299,7 @@ Table~\ref{tab:lin-mae} and Figure~\ref{fig:lin-rmae} report held-out mean absol
   \item \textbf{Neither dominates}: quantile ARX wins 4 of 5 regions on validation, LEAR 3 of 5 on test.
 \end{enumerate}
 
-\subsubsection{Prediction intervals}
+\subsection{Prediction intervals}
 For each half-hour of tomorrow, quantile ARX also gives a range in which the price should fall
 with 90\% probability: from its 5\% quantile forecast to its 95\% one, $[\hat Q_{0.05},\hat Q_{0.95}]$.
 If the intervals are calibrated, 90\% of actual prices should fall inside them. They contain 86--92\%
@@ -327,7 +327,7 @@ calibrated, and slightly too wide in the calmer test year.
   \end{tabular}
 \end{table}
 
-\subsubsection{An example week}
+\subsection{An example week}
 Figure~\ref{fig:lin-week} shows a typical volatile week in SA1. The linear models follow the daily
 shape, whereas the naive forecast simply repeats last week's pattern, but they miss the sharp
 negative-price dips, such as Friday 13 March. The 90\% interval widens at midday on the weekend,
@@ -335,17 +335,17 @@ when negative prices are most likely.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\linewidth]{figures/fig_week.pdf}
+  \includegraphics[width=0.87\linewidth]{fig_week.pdf}
   \caption{SA1, 9--15 March 2026 (test year). MAE that week: naive 69.5, ARX 47.1, LEAR 39.1
   AUD/MWh; 89\% of prices fell inside the 90\% interval.}
   \label{fig:lin-week}
 \end{figure}
 
 % ----------------------------------------------------------------------
-\subsection{Spikes}
+\section{Spikes}
 \label{sec:lin-spikes}
 
-\subsubsection{Forecasting spikes: model}
+\subsection{Forecasting spikes: model}
 The spike logit uses the ARX regressors $x_{D+1,h}$ to predict the probability that tomorrow's
 price exceeds 300\,AUD/MWh:
 \[
@@ -358,7 +358,7 @@ price exceeds 300\,AUD/MWh:
 where $\sigma(z)=1/(1+e^{-z})$ and $s_i=1$ if half-hour $i$ was a spike. The small ridge penalty keeps
 the estimates stable when spikes are rare.
 
-\subsubsection{Forecasting spikes: how we score it}
+\subsection{Forecasting spikes: how we score it}
 Spikes occur in only 0.1--1.6\% of half-hours, so accuracy is useless (``never a spike'' is over 98\%
 accurate). We use two scores, each against its trivial baseline, where $b$ is the spike rate:
 \begin{itemize}
@@ -370,7 +370,7 @@ accurate). We use two scores, each against its trivial baseline, where $b$ is th
     guessing scores $b$.
 \end{itemize}
 
-\subsubsection{Forecasting spikes: results}
+\subsection{Forecasting spikes: results}
 Table~\ref{tab:lin-spike} and Figure~\ref{fig:lin-spike} show that the logit can tell risky half-hours
 from safe ones, but not how risky they are:
 \begin{enumerate}
@@ -413,17 +413,16 @@ regions had only 12--54 spikes (SA1: 245), too few for a reliable ranking.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_spike.pdf}
+  \includegraphics[width=\linewidth]{fig_spike.pdf}
   \caption{Spike logit, all regions pooled. (a) Half-hours binned by predicted probability: each point
   is a bin's mean prediction vs.\ its observed spike rate; below the diagonal = over-predicted.
   (b) Precision--recall curves; grey lines = base rates.}
   \label{fig:lin-spike}
 \end{figure}
 
-\subsubsection{What drives spikes (inference)}
+\subsection{What drives spikes (inference)}
 The spike logit above \emph{predicts} tomorrow's spikes from what is known today. Here we ask a
-different question: looking back over 2021--2025, \emph{under which conditions} did spikes occur?
-
+different question: looking back over 2021--2025, \emph{under which conditions} did spikes occur? \\
 For each region we take every half-hour $t$ of the training and validation years, set $s_t=1$ if the
 price exceeded 300\,AUD/MWh, and fit one logistic regression on six drivers $z_{k,t}$ measured at that
 same half-hour (Table~\ref{tab:lin-drivers}):
@@ -474,9 +473,9 @@ the multiple-testing section.
 % TODO: \ref to Ray's multiple-testing section
 
 % ----------------------------------------------------------------------
-\subsection{Summary and limitations}
+\section{Summary and limitations}
 
-\subsubsection{Main findings}
+\subsection{Main findings}
 \begin{itemize}
   \item \textbf{Price forecasting (ARX, LEAR, quantile ARX).} All three models beat the seasonal naive
     forecast of tomorrow's half-hourly price by 17--42\% in MAE on held-out data. LEAR (more
@@ -489,7 +488,7 @@ the multiple-testing section.
     high demand, a high price the day before and midday hours, in every region.
 \end{itemize}
 
-\subsubsection{Limitations and next steps}
+\subsection{Limitations and next steps}
 \begin{itemize}
   \item \textbf{Linear temperature effect}, although the effect changes sign through the day:
     a piecewise temperature term.

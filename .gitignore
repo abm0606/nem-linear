@@ -27,3 +27,6 @@ _backup_*.tgz
 
 # Run logs
 *.log
+
+# Generated LaTeX preview
+report/build/

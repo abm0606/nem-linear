@@ -24,4 +24,7 @@ backtest:
 lint:
 	ruff check src tests scripts
 
-.PHONY: install test test-network download clean-data features backtest lint
+report:
+	cd report && latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=build main.tex
+
+.PHONY: install test test-network download clean-data features backtest lint report
