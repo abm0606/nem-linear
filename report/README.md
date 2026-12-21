@@ -1,5 +1,8 @@
 # Linear-models report
 
+Read the [compiled report (PDF)](report.pdf) for the methods, diagnostics,
+results and limitations. No LaTeX installation is needed to read it.
+
 `an_binh_minh.tex` is the canonical report source. `main.tex` is a standalone
 preview wrapper; its top-level headings are numbered as sections 1–7, with no enclosing section.
 
@@ -9,7 +12,9 @@ From the repository root, with a TeX distribution and `latexmk` installed:
 make report
 ```
 
-The preview is written to `report/build/main.pdf`. Figures are read from
+The build writes `report/build/main.pdf` and copies it to `report/report.pdf`.
+Commit the latter alongside source changes so readers get the updated report.
+Figures are read from
 `outputs/figures/report/`, so no copying is needed locally. Rebuild figures with
 `python scripts/06_make_figures.py` if the underlying results change (see the
 root README for data and backtest prerequisites).

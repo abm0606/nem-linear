@@ -16,6 +16,10 @@ The repository includes price and demand downloads from NEMWEB, aggregation from
 30-minute intervals, weather features, chronological training/validation/test splits and
 rolling-origin backtesting.
 
+Read the [full report (PDF)](report/report.pdf) for the model methods,
+diagnostics, forecast results and limitations. The compiled PDF is included in
+the repository so you can read it without installing LaTeX or running the pipeline.
+
 ## Results (validation year: October 2024–September 2025)
 
 Relative mean absolute error (rMAE) is the model's MAE divided by the MAE of a seasonal-naive
@@ -115,7 +119,7 @@ or `--no-temperature` for a temperature ablation (saved with a `{model}-noweathe
 ## Reproduce the report and slide results
 
 The current LaTeX report is [`report/an_binh_minh.tex`](report/an_binh_minh.tex).
-Run `make report` to compile its standalone preview to `report/build/main.pdf`
+Run `make report` to rebuild `report/report.pdf` for readers
 (requires `latexmk` and a TeX distribution). See the [report instructions](report/README.md)
 for the seven figures to upload to Overleaf and integration into the group report.
 

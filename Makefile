@@ -26,5 +26,6 @@ lint:
 
 report:
 	cd report && latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=build main.tex
+	cp report/build/main.pdf report/report.pdf
 
 .PHONY: install test test-network download clean-data features backtest lint report
