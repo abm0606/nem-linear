@@ -54,7 +54,7 @@ nem-linear/
 │   ├── forecasts/            one CSV per model run, shared output schema
 │   ├── for_ray/              prediction and p-value exports for statistical comparisons
 │   └── figures/report/       generated figures and numerical summaries
-├── report/                   canonical an_binh_minh.tex report and preview wrapper
+├── report/                   canonical linear.tex report and preview wrapper
 ├── scripts/                  download, clean, build features, backtest, export, plot (01–06)
 ├── src/nemprice/
 │   ├── config.py, schema.py  configuration loader and forecast output schema
@@ -118,7 +118,7 @@ or `--no-temperature` for a temperature ablation (saved with a `{model}-noweathe
 
 ## Reproduce the report and slide results
 
-The current LaTeX report is [`report/an_binh_minh.tex`](report/an_binh_minh.tex).
+The current LaTeX report is [`report/linear.tex`](report/linear.tex).
 Run `make report` to rebuild `report/report.pdf` for readers
 (requires `latexmk` and a TeX distribution). See the [report instructions](report/README.md)
 for the seven figures to upload to Overleaf and integration into the group report.
